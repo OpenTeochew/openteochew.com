@@ -42,7 +42,15 @@ SOURCE_CONFIG = {
     5: {
         "csv": "008_A_Chinese_and_English_Vocabulary_in_the_Tie-chiu_Dialect.csv",
         "md": "008_A_Chinese_and_English_Vocabulary_in_the_Tie-chiu_Dialect.md"
-    }
+    },
+    6: {
+        "csv": "009_First_Lessons_in_the_Swatow_Dialect.csv",
+        "md": "009_First_Lessons_in_the_Swatow_Dialect.md",
+    },
+    27: {
+        "csv": "010_Tie_Siann_Tsap_Ngou_Im.csv",
+        "md": "010_Tie_Siann_Tsap_Ngou_Im.md",
+    },
 }
 
 SECTION_RE = re.compile(r">\s*(.+)$")
@@ -103,6 +111,14 @@ def section_subquery(source_id, title):
         return "NULL"
     return (f"(SELECT id FROM sections WHERE source_id = {source_id} "
             f"AND title = '{sql_escape(title)}' LIMIT 1)")
+
+
+def section_insert_sql(source_id, title):
+    # sections has no UNIQUE constraint, so OR IGNORE never dedupes; guard explicitly.
+    t = sql_escape(title)
+    return (f"INSERT INTO sections (source_id, title, sort_order) "
+            f"SELECT {source_id}, '{t}', 0 WHERE NOT EXISTS "
+            f"(SELECT 1 FROM sections WHERE source_id = {source_id} AND title = '{t}');")
 
 
 def parse_csv(csv_path, hw_path=None):
@@ -394,10 +410,7 @@ def generate_clean_entries_sql(source_id, csv_rows):
             new_sections.add(title)
 
     for title in new_sections:
-        stmts.append(
-            f"INSERT OR IGNORE INTO sections (source_id, title, sort_order) "
-            f"VALUES ({source_id}, '{sql_escape(title)}', 0);"
-        )
+        stmts.append(section_insert_sql(source_id, title))
 
     if page_nums:
         pn_list = ",".join(str(pn) for pn in sorted(page_nums))
@@ -440,10 +453,7 @@ def generate_entries_sql(source_id, inserts, updates, deletes):
             new_sections.add(title)
 
     for title in new_sections:
-        stmts.append(
-            f"INSERT OR IGNORE INTO sections (source_id, title, sort_order) "
-            f"VALUES ({source_id}, '{sql_escape(title)}', 0);"
-        )
+        stmts.append(section_insert_sql(source_id, title))
 
     for csv_row in inserts:
         title = csv_row.get("_section")
